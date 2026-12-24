@@ -1,0 +1,26 @@
+name: research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["research/**", ".github/workflows/research.yml"]
+permissions:
+  contents: write
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m research.run
+      - name: Сохранить результаты
+        run: |
+          git config user.name "oracle-bot"
+          git config user.email "oracle-bot@users.noreply.github.com"
+          git add research/results
+          git diff --cached --quiet || { git commit -m "research: method results" && git pull --rebase && git push; }
