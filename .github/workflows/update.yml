@@ -1,0 +1,46 @@
+name: update
+on:
+  schedule:
+    - cron: "4 * * * *"   # каждый час; GitHub может задерживать запуск
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["oracle/**", "web/**", "requirements.txt", ".github/workflows/**"]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/cache@v6
+        with:
+          path: data/cache
+          key: candles-${{ github.run_id }}
+          restore-keys: candles-
+      - run: python -m oracle build --out site
+      - name: Сохранить журнал
+        run: |
+          git config user.name "oracle-bot"
+          git config user.email "oracle-bot@users.noreply.github.com"
+          for f in data/journal.jsonl data/outcomes.jsonl; do [ -f "$f" ] && git add "$f"; done
+          git diff --cached --quiet || { git commit -m "journal: $(date -u +%FT%TZ)" && git pull --rebase && git push; }
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

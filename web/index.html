@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision">
+<meta name="theme-color" content="#14171c">
+<title>BTC Oracle AI</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div><small>BTC/USDT · Binance</small><div id="price">—</div></div>
+  <div class="right"><div id="change">—</div><small id="conn">подключение…</small></div>
+</header>
+<div id="banner" hidden></div>
+<main>
+  <section id="dash" class="tab on"></section>
+  <section id="chart" class="tab">
+    <div class="chips" id="tfs"></div>
+    <div class="chips" id="layers"></div>
+    <div id="chartbox"></div>
+    <div id="levels" class="card"></div>
+    <p class="muted">Графики: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Copyright © TradingView, Inc. Свечи поступают от Binance.</p>
+  </section>
+  <section id="forecast" class="tab"></section>
+  <section id="news" class="tab"><div class="chips" id="newsfilter"></div><div id="newslist"></div></section>
+  <section id="perf" class="tab"></section>
+</main>
+<nav>
+  <button data-tab="dash" class="on">Обзор</button>
+  <button data-tab="chart">График</button>
+  <button data-tab="forecast">Прогноз</button>
+  <button data-tab="news">Новости</button>
+  <button data-tab="perf">Точность</button>
+</nav>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="indicators.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

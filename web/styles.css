@@ -1,0 +1,31 @@
+:root{--bg:#14171c;--panel:#1c2027;--line:#2b313a;--text:#e6e9ee;--muted:#8b94a3;--up:#26a69a;--down:#ef5350;--flat:#8b94a3;--accent:#f7931a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Roboto,sans-serif;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;padding:8px 12px}
+#price{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.right{text-align:right}
+small,.muted{color:var(--muted);font-size:12px}
+a{color:var(--accent)}
+main{padding:8px;max-width:900px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:56px;background:none;border:0;color:var(--muted);font:inherit;font-size:12px}
+nav button.on{color:var(--accent);font-weight:700}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.card h3{margin:0 0 6px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.grid .card{margin:0}
+.big{font-size:18px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--flat)}
+.bar .up{background:var(--up)}.bar .down{background:var(--down)}.bar .flat{background:var(--flat)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.chips button{flex:0 0 auto;min-height:36px;min-width:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit}
+.chips button.on{border-color:var(--accent);color:var(--text)}
+#chartbox{height:68vh;min-height:420px;margin-bottom:8px}
+#banner{background:#4a3410;padding:6px 12px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}

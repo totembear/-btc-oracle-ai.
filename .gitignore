@@ -1,0 +1,9 @@
+data/cache/
+data/forecast.json
+data/backtest.json
+data/news.json
+data/status.json
+site/
+__pycache__/
+.env
+.venv/
