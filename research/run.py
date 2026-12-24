@@ -57,6 +57,8 @@ def study(df, interval, h):
     # направление метода (по описанию или наоборот) фиксируется по обучающей части
     sign = np.where(real < 0, -1.0, 1.0)
     p_family = (1 + (np.abs(null).max(axis=1)[:, None] >= np.abs(real)).sum(axis=0)) / (1 + SHIFTS)
+    # методы с менее чем 30 сигналами на обучении не отбираются
+    p_train = np.where([(P[i, train] != 0).sum() >= 30 for i in range(len(names))], p_train, 1.0)
     order = np.argsort(p_train)
     passed = p_train[order] <= 0.10 * np.arange(1, len(order) + 1) / len(order)  # Бенджамини-Хохберг, FDR 10%
     chosen = set(order[: np.max(np.flatnonzero(passed)) + 1]) if passed.any() else set()
