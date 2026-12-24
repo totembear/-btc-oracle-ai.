@@ -1,0 +1,233 @@
+name: Build BTC Oracle AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v3
+
+      - name: Create app
+        run: |
+          mkdir -p www
+
+          cat > package.json <<'EOF'
+          {
+            "name": "btc-oracle-ai",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/core": "^6.2.1",
+              "@capacitor/android": "^6.2.1"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^6.2.1"
+            }
+          }
+          EOF
+
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.totembear.btcoracleai",
+            "appName": "BTC Oracle AI",
+            "webDir": "www"
+          }
+          EOF
+
+          cat > www/index.html <<'EOF'
+          <!doctype html>
+          <html lang="ru">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+          <meta name="theme-color" content="#090d14">
+          <title>BTC Oracle AI</title>
+          <style>
+          *{box-sizing:border-box}
+          body{margin:0;background:#090d14;color:#e8edf5;font:15px Arial,sans-serif}
+          header{padding:20px 18px;border-bottom:1px solid #202938}
+          h1{font-size:21px;margin:0 0 5px}
+          .muted{color:#8492a6;font-size:12px}
+          main{padding:15px;max-width:800px;margin:auto}
+          .price{font-size:32px;font-weight:700;margin:10px 0}
+          .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+          .card{background:#111a27;border:1px solid #202d40;border-radius:13px;padding:14px;margin-bottom:12px}
+          .value{font-size:20px;font-weight:700;margin-top:8px}
+          .green{color:#21d69a}.red{color:#ff647c}.yellow{color:#f5c45e}
+          .signal{text-align:center;padding:20px}
+          .signal .value{font-size:27px}
+          #chart{height:390px;width:100%;overflow:hidden}
+          button{background:#1d2b40;color:white;border:0;border-radius:9px;padding:12px 16px;font-size:14px}
+          .row{display:flex;justify-content:space-between;gap:10px;margin:9px 0}
+          footer{color:#75849a;font-size:11px;line-height:1.5;padding:15px}
+          </style>
+          </head>
+          <body>
+          <header>
+            <h1>BTC ORACLE AI</h1>
+            <div class="muted">HYBRID MARKET ANALYSIS · BTC/USDT</div>
+          </header>
+          <main>
+            <div class="card">
+              <div class="muted">BITCOIN · BTC/USDT</div>
+              <div class="price" id="price">Загрузка...</div>
+              <div id="change" class="muted">Получение данных рынка</div>
+            </div>
+            <div class="card signal">
+              <div class="muted">ТЕХНИЧЕСКИЙ СИГНАЛ · 15M</div>
+              <div class="value yellow" id="signal">АНАЛИЗ...</div>
+              <div class="muted" id="score">Ожидание данных</div>
+            </div>
+            <div class="grid">
+              <div class="card"><div class="muted">ENTRY</div><div class="value" id="entry">—</div></div>
+              <div class="card"><div class="muted">STOP LOSS</div><div class="value red" id="sl">—</div></div>
+              <div class="card"><div class="muted">TAKE PROFIT 1</div><div class="value green" id="tp1">—</div></div>
+              <div class="card"><div class="muted">TAKE PROFIT 2</div><div class="value green" id="tp2">—</div></div>
+            </div>
+            <div class="grid">
+              <div class="card"><div class="muted">RSI 14</div><div class="value" id="rsi">—</div></div>
+              <div class="card"><div class="muted">ATR 14</div><div class="value" id="atr">—</div></div>
+              <div class="card"><div class="muted">EMA 20</div><div class="value" id="ema20">—</div></div>
+              <div class="card"><div class="muted">EMA 50</div><div class="value" id="ema50">—</div></div>
+              <div class="card"><div class="muted">OPEN INTEREST</div><div class="value" id="oi">—</div></div>
+              <div class="card"><div class="muted">FUNDING RATE</div><div class="value" id="funding">—</div></div>
+            </div>
+            <div class="card">
+              <div class="row"><b>TradingView chart</b><span class="muted">15 min</span></div>
+              <div id="chart"></div>
+            </div>
+            <div class="row">
+              <span class="muted" id="updated">Обновление данных...</span>
+              <button onclick="loadData()">Обновить</button>
+            </div>
+            <footer>
+              BTC Oracle AI v1.0. Сигналы основаны на технических индикаторах,
+              а не на обученной ML-модели. Не являются гарантией доходности
+              или инвестиционной рекомендацией. Проверяйте риск самостоятельно.
+            </footer>
+          </main>
+          <script src="https://s3.tradingview.com/tv.js"></script>
+          <script>
+          if(window.TradingView){
+            new TradingView.widget({
+              autosize:true,symbol:"BINANCE:BTCUSDT",
+              interval:"15",timezone:"Etc/UTC",theme:"dark",
+              style:"1",locale:"ru",toolbar_bg:"#090d14",
+              enable_publishing:false,hide_top_toolbar:false,
+              container_id:"chart"
+            });
+          }
+          const $=id=>document.getElementById(id);
+          const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+          function ema(a,p){
+            let k=2/(p+1),v=a[0],out=[v];
+            for(let i=1;i<a.length;i++){v=a[i]*k+v*(1-k);out.push(v)}
+            return out;
+          }
+          function rsi(a,p=14){
+            let gains=0,loss=0;
+            for(let i=1;i<=p;i++){
+              let d=a[i]-a[i-1];
+              if(d>0)gains+=d;else loss-=d;
+            }
+            let ag=gains/p,al=loss/p;
+            for(let i=p+1;i<a.length;i++){
+              let d=a[i]-a[i-1];
+              ag=(ag*(p-1)+Math.max(d,0))/p;
+              al=(al*(p-1)+Math.max(-d,0))/p;
+            }
+            return al===0?100:100-100/(1+ag/al);
+          }
+          async function loadData(){
+            try{
+              const base="https://fapi.binance.com/fapi/v1/";
+              const [ticker,klines,premium,oi]=await Promise.all([
+                fetch(base+"ticker/24hr?symbol=BTCUSDT").then(r=>r.json()),
+                fetch(base+"klines?symbol=BTCUSDT&interval=15m&limit=220").then(r=>r.json()),
+                fetch(base+"premiumIndex?symbol=BTCUSDT").then(r=>r.json()),
+                fetch(base+"openInterest?symbol=BTCUSDT").then(r=>r.json())
+              ]);
+              if(!Array.isArray(klines)||klines.length<60)throw Error("Недостаточно свечей");
+              let candles=klines.slice(0,-1);
+              let c=candles.map(x=>+x[4]);
+              let h=candles.map(x=>+x[2]);
+              let l=candles.map(x=>+x[3]);
+              let price=c[c.length-1];
+              let e20=ema(c,20).at(-1),e50=ema(c,50).at(-1);
+              let rv=rsi(c);
+              let tr=candles.map((x,i)=>i===0?h[i]-l[i]:Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
+              let atr=tr.slice(-14).reduce((a,b)=>a+b,0)/14;
+              let score=0;
+              if(price>e20)score++;
+              if(e20>e50)score++;
+              if(rv>50&&rv<70)score++;
+              if(rv<50&&rv>30)score--;
+              if(price<e20)score--;
+              if(e20<e50)score--;
+              let direction=score>=2?"LONG":score<=-2?"SHORT":"NO TRADE";
+              $("price").textContent="$"+fmt(+ticker.lastPrice);
+              $("change").textContent=(+ticker.priceChangePercent).toFixed(2)+"% за 24 часа";
+              $("change").className=(+ticker.priceChangePercent>=0?"green":"red");
+              $("signal").textContent=direction;
+              $("signal").className="value "+(direction==="LONG"?"green":direction==="SHORT"?"red":"yellow");
+              $("score").textContent="Индикаторный score: "+score+" / 3";
+              $("rsi").textContent=rv.toFixed(1);
+              $("atr").textContent="$"+fmt(atr);
+              $("ema20").textContent="$"+fmt(e20);
+              $("ema50").textContent="$"+fmt(e50);
+              $("oi").textContent=fmt(+oi.openInterest)+" BTC";
+              $("funding").textContent=(+premium.lastFundingRate*100).toFixed(4)+"%";
+              $("entry").textContent="$"+fmt(price);
+              $("sl").textContent=direction==="LONG"?"$"+fmt(price-1.5*atr):direction==="SHORT"?"$"+fmt(price+1.5*atr):"—";
+              $("tp1").textContent=direction==="LONG"?"$"+fmt(price+2*atr):direction==="SHORT"?"$"+fmt(price-2*atr):"—";
+              $("tp2").textContent=direction==="LONG"?"$"+fmt(price+3*atr):direction==="SHORT"?"$"+fmt(price-3*atr):"—";
+              $("updated").textContent="Обновлено: "+new Date().toLocaleTimeString();
+            }catch(e){
+              $("updated").textContent="Ошибка данных: "+e.message;
+              $("signal").textContent="НЕТ ДАННЫХ";
+            }
+          }
+          loadData();
+          setInterval(loadData,60000);
+          </script>
+          </body>
+          </html>
+          EOF
+
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BTC-Oracle-AI-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
