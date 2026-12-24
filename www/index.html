@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#090d14">
-<title>BTC Oracle AI 2.0</title>
+<title>BTC Oracle AI 2.1</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090d14;color:#e8edf5;font:14px Arial,sans-serif}
@@ -29,7 +29,7 @@ footer{font-size:10px;color:#8190a4;line-height:1.6;padding:12px}
 </head>
 <body>
 <header>
-  <h1>BTC ORACLE AI <span class="muted">v2.0</span></h1>
+  <h1>BTC ORACLE AI <span class="muted">v2.1</span></h1>
   <div class="muted">MULTI-TIMEFRAME HYBRID MARKET ANALYSIS</div>
 </header>
 <main>
@@ -62,7 +62,7 @@ footer{font-size:10px;color:#8190a4;line-height:1.6;padding:12px}
     <div class="card"><div class="muted">RSI 15M</div><div class="value" id="rsi">—</div></div>
     <div class="card"><div class="muted">MACD HIST</div><div class="value" id="macd">—</div></div>
     <div class="card"><div class="muted">ADX</div><div class="value" id="adx">—</div></div>
-    <div class="card"><div class="muted">ATR</div><div class="value" id="atr">—</div></div>
+    <div class="card"><div class="muted">ATR 15M</div><div class="value" id="atr">—</div></div>
     <div class="card"><div class="muted">EMA 200</div><div class="value" id="ema200">—</div></div>
     <div class="card"><div class="muted">RELATIVE VOLUME</div><div class="value" id="volume">—</div></div>
   </div>
@@ -98,9 +98,11 @@ footer{font-size:10px;color:#8190a4;line-height:1.6;padding:12px}
   </div>
 
   <footer>
-    Модель v2.0 использует технические индикаторы и публичные рыночные данные.
+    Модель v2.1 использует технические индикаторы и публичные рыночные данные.
     Confidence — оценка согласованности сигналов, а не вероятность успеха сделки.
-    Reddit и Fear & Greed — вспомогательные, не самостоятельные торговые сигналы.
+    SL и TP рассчитываются с использованием ATR разных таймфреймов.
+    Локальные swing-уровни являются приблизительными зонами, а не гарантированными препятствиями.
+    Reddit и Fear & Greed — вспомогательные данные.
     Данные могут быть недоступны или задерживаться. Не является гарантией дохода.
   </footer>
 </main>
@@ -142,7 +144,8 @@ function rsi(a,p=14){
   let g=0,l=0;
   for(let i=1;i<=p;i++){
     const d=a[i]-a[i-1];
-    g+=Math.max(d,0);l+=Math.max(-d,0);
+    g+=Math.max(d,0);
+    l+=Math.max(-d,0);
   }
   let ag=g/p,al=l/p;
   for(let i=p+1;i<a.length;i++){
@@ -159,10 +162,14 @@ function indicators(raw){
   const h=rows.map(x=>+x[2]);
   const l=rows.map(x=>+x[3]);
   const v=rows.map(x=>+x[5]);
+
   if(c.length<205)throw Error("Недостаточно свечей");
 
-  const e20=ema(c,20),e50=ema(c,50),e200=ema(c,200);
-  const fast=ema(c,12),slow=ema(c,26);
+  const e20=ema(c,20);
+  const e50=ema(c,50);
+  const e200=ema(c,200);
+  const fast=ema(c,12);
+  const slow=ema(c,26);
   const line=fast.map((x,i)=>x-slow[i]);
   const sig=ema(line,9);
   const hist=line.map((x,i)=>x-sig[i]);
@@ -170,44 +177,86 @@ function indicators(raw){
 
   const tr=[],plus=[],minus=[];
   for(let i=1;i<c.length;i++){
-    tr.push(Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
-    const up=h[i]-h[i-1],down=l[i-1]-l[i];
+    tr.push(Math.max(
+      h[i]-l[i],
+      Math.abs(h[i]-c[i-1]),
+      Math.abs(l[i]-c[i-1])
+    ));
+    const up=h[i]-h[i-1];
+    const down=l[i-1]-l[i];
     plus.push(up>down&&up>0?up:0);
     minus.push(down>up&&down>0?down:0);
   }
+
   const n=14;
-  const atr=tr.slice(-n).reduce((a,b)=>a+b,0)/n;
-  const pdi=100*plus.slice(-n).reduce((a,b)=>a+b,0)/(tr.slice(-n).reduce((a,b)=>a+b,0)||1);
-  const mdi=100*minus.slice(-n).reduce((a,b)=>a+b,0)/(tr.slice(-n).reduce((a,b)=>a+b,0)||1);
+  const recentTR=tr.slice(-n);
+  const trSum=recentTR.reduce((a,b)=>a+b,0);
+  const atr=trSum/n;
+  const pdi=100*plus.slice(-n).reduce((a,b)=>a+b,0)/(trSum||1);
+  const mdi=100*minus.slice(-n).reduce((a,b)=>a+b,0)/(trSum||1);
   const adx=100*Math.abs(pdi-mdi)/(pdi+mdi||1);
 
   const avg=v.slice(-21,-1).reduce((a,b)=>a+b,0)/20;
   const vr=v.at(-1)/(avg||1);
   const last=c.at(-1);
   const mean=c.slice(-20).reduce((a,b)=>a+b,0)/20;
-  const sd=Math.sqrt(c.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20);
-  const bbUpper=mean+2*sd,bbLower=mean-2*sd;
+  const sd=Math.sqrt(
+    c.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20
+  );
+  const bbUpper=mean+2*sd;
+  const bbLower=mean-2*sd;
 
   let s=0,why=[];
-  if(last>e20.at(-1)&&e20.at(-1)>e50.at(-1)){s+=1;why.push("Цена выше EMA20, EMA20 выше EMA50: бычья структура");}
-  else if(last<e20.at(-1)&&e20.at(-1)<e50.at(-1)){s-=1;why.push("Цена ниже EMA20, EMA20 ниже EMA50: медвежья структура");}
-  else why.push("EMA20/50: смешанная структура");
 
-  if(last>e200.at(-1)){s+=.7;why.push("Цена выше EMA200");}
-  else{s-=.7;why.push("Цена ниже EMA200");}
+  if(last>e20.at(-1)&&e20.at(-1)>e50.at(-1)){
+    s+=1;
+    why.push("Цена выше EMA20, EMA20 выше EMA50: бычья структура");
+  }else if(last<e20.at(-1)&&e20.at(-1)<e50.at(-1)){
+    s-=1;
+    why.push("Цена ниже EMA20, EMA20 ниже EMA50: медвежья структура");
+  }else{
+    why.push("EMA20/50: смешанная структура");
+  }
 
-  if(hist.at(-1)>0){s+=.65;why.push("MACD histogram положительная");}
-  else{s-=.65;why.push("MACD histogram отрицательная");}
+  if(last>e200.at(-1)){
+    s+=.7;
+    why.push("Цена выше EMA200");
+  }else{
+    s-=.7;
+    why.push("Цена ниже EMA200");
+  }
 
-  if(rv>55&&rv<75){s+=.45;why.push("RSI поддерживает рост");}
-  else if(rv<45&&rv>25){s-=.45;why.push("RSI поддерживает снижение");}
-  else if(rv>=75)why.push("RSI: зона перегрева");
-  else if(rv<=25)why.push("RSI: зона перепроданности");
+  if(hist.at(-1)>0){
+    s+=.65;
+    why.push("MACD histogram положительная");
+  }else{
+    s-=.65;
+    why.push("MACD histogram отрицательная");
+  }
+
+  if(rv>55&&rv<75){
+    s+=.45;
+    why.push("RSI поддерживает рост");
+  }else if(rv<45&&rv>25){
+    s-=.45;
+    why.push("RSI поддерживает снижение");
+  }else if(rv>=75){
+    why.push("RSI: зона перегрева");
+  }else if(rv<=25){
+    why.push("RSI: зона перепроданности");
+  }
 
   if(adx>20){
-    if(pdi>mdi){s+=.35;why.push("ADX: направленное движение вверх");}
-    else{s-=.35;why.push("ADX: направленное движение вниз");}
-  }else why.push("ADX: слабая сила тренда");
+    if(pdi>mdi){
+      s+=.35;
+      why.push("ADX: направленное движение вверх");
+    }else{
+      s-=.35;
+      why.push("ADX: направленное движение вниз");
+    }
+  }else{
+    why.push("ADX: слабая сила тренда");
+  }
 
   if(vr>1.2){
     if(last>c.at(-2))s+=.25;
@@ -215,13 +264,62 @@ function indicators(raw){
     why.push("Объём выше среднего");
   }
 
-  return {s:s/3.4,last,atr,rv,adx,rsi:rv,
-    e20:e20.at(-1),e50:e50.at(-1),e200:e200.at(-1),
-    macd:hist.at(-1),bbUpper,bbLower,why};
+  // Локальные swing-экстремумы последних 80 свечей.
+  // Они используются как ориентиры поддержки и сопротивления.
+  const swingHighs=[];
+  const swingLows=[];
+  const from=Math.max(2,h.length-80);
+  const to=h.length-3;
+
+  for(let i=from;i<=to;i++){
+    if(
+      h[i]>=h[i-1]&&
+      h[i]>=h[i-2]&&
+      h[i]>h[i+1]&&
+      h[i]>h[i+2]
+    ){
+      swingHighs.push(h[i]);
+    }
+
+    if(
+      l[i]<=l[i-1]&&
+      l[i]<=l[i-2]&&
+      l[i]<l[i+1]&&
+      l[i]<l[i+2]
+    ){
+      swingLows.push(l[i]);
+    }
+  }
+
+  const resistance=
+    swingHighs.filter(x=>x>last).sort((a,b)=>a-b)[0]||null;
+
+  const support=
+    swingLows.filter(x=>x<last).sort((a,b)=>b-a)[0]||null;
+
+  return {
+    s:s/3.4,
+    last,
+    atr,
+    rv,
+    adx,
+    rsi:rv,
+    e20:e20.at(-1),
+    e50:e50.at(-1),
+    e200:e200.at(-1),
+    macd:hist.at(-1),
+    bbUpper,
+    bbLower,
+    resistance,
+    support,
+    why
+  };
 }
 
 async function analyzeTF(tf){
-  const data=await get("https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval="+tf+"&limit=240");
+  const data=await get(
+    "https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval="+tf+"&limit=240"
+  );
   return indicators(data);
 }
 
@@ -230,80 +328,180 @@ async function social(){
     const x=await get("https://api.alternative.me/fng/?limit=1");
     const d=x.data[0];
     $("fng").textContent=d.value+" / 100 · "+d.value_classification;
-  }catch(e){$("fng").textContent="Нет данных";}
+  }catch(e){
+    $("fng").textContent="Нет данных";
+  }
 
   try{
-    const x=await get("https://www.reddit.com/r/Bitcoin+CryptoCurrency+CryptoMarkets/hot.json?limit=35");
+    const x=await get(
+      "https://www.reddit.com/r/Bitcoin+CryptoCurrency+CryptoMarkets/hot.json?limit=35"
+    );
     const posts=x.data.children.map(z=>z.data.title.toLowerCase());
-    const positive=["bullish","surge","rally","breakout","adoption","higher","buy","рост","быч","пробой"];
-    const negative=["bearish","crash","dump","sell","ban","hack","lower","fear","паден","обвал"];
+    const positive=[
+      "bullish","surge","rally","breakout","adoption",
+      "higher","buy","рост","быч","пробой"
+    ];
+    const negative=[
+      "bearish","crash","dump","sell","ban","hack",
+      "lower","fear","паден","обвал"
+    ];
+
     let score=0,count=0;
     for(const title of posts){
       let s=0;
       positive.forEach(w=>{if(title.includes(w))s++;});
       negative.forEach(w=>{if(title.includes(w))s--;});
-      if(s){score+=Math.sign(s);count++;}
+      if(s){
+        score+=Math.sign(s);
+        count++;
+      }
     }
-    $("reddit").textContent=count?((score/count*100).toFixed(0)+" · "+count+" заголовков"):"Нейтрально / мало данных";
-    $("socialNote").textContent="Простой словарный анализ публичных заголовков Reddit; возможны ошибки классификации.";
+
+    $("reddit").textContent=count
+      ?((score/count*100).toFixed(0)+" · "+count+" заголовков")
+      :"Нейтрально / мало данных";
+
+    $("socialNote").textContent=
+      "Простой словарный анализ публичных заголовков Reddit; возможны ошибки классификации.";
   }catch(e){
     $("reddit").textContent="Недоступно";
-    $("socialNote").textContent="Reddit может ограничивать запросы или доступ из приложения.";
+    $("socialNote").textContent=
+      "Reddit может ограничивать запросы или доступ из приложения.";
   }
 }
 
 async function loadAll(){
   $("signal").textContent="АНАЛИЗ...";
   $("updated").textContent="Обновление...";
+
   try{
     const [ticker,tfResults,premium,oi,ls,taker]=await Promise.all([
       get("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT"),
+
       Promise.all(["15m","1h","4h","1d"].map(async tf=>{
-        try{return [tf,await analyzeTF(tf)];}
-        catch(e){return [tf,null];}
+        try{
+          return [tf,await analyzeTF(tf)];
+        }catch(e){
+          return [tf,null];
+        }
       })),
+
       get("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"),
+
       get("https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT"),
+
       get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=15m&limit=1"),
+
       get("https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=15m&limit=1")
     ]);
 
     const results=Object.fromEntries(tfResults);
     const available=Object.entries(results).filter(([k,v])=>v);
+
     if(!results["15m"])throw Error("Нет данных 15m");
+
     let total=0,weight=0;
-    available.forEach(([tf,d])=>{total+=d.s*weights[tf];weight+=weights[tf];});
+    available.forEach(([tf,d])=>{
+      total+=d.s*weights[tf];
+      weight+=weights[tf];
+    });
+
     let score=total/(weight||1);
 
     let deriv=0;
     const funding=+premium.lastFundingRate;
     const ratio=+(ls[0]?.longShortRatio||1);
     const takerRatio=+(taker[0]?.buySellRatio||1);
+
     if(funding>.0005)deriv-=.08;
     if(funding<-.0005)deriv+=.08;
     if(ratio>1.5)deriv-=.07;
     if(ratio<.67)deriv+=.07;
     if(takerRatio>1.15)deriv+=.05;
     if(takerRatio<.87)deriv-=.05;
+
     score=Math.max(-1,Math.min(1,score+deriv));
 
     const dir=score>=.22?"LONG":score<=-.22?"SHORT":"NO TRADE";
     const conf=Math.round(Math.abs(score)*100);
-    const d=results["15m"],p=d.last,a=d.atr;
+
+    const d=results["15m"];
+    const p=d.last;
+    const a=d.atr;
+
+    // Волатильность для уровней берётся с более крупных таймфреймов.
+    const atr1h=results["1h"]?.atr||a;
+    const atr4h=results["4h"]?.atr||atr1h;
+
+    // Поддержка и сопротивление берутся с 4h.
+    const levels=results["4h"]||d;
+
     const sign=dir==="LONG"?1:dir==="SHORT"?-1:0;
 
+    // Базовые цели до учёта ближайших препятствий.
+    const rawTP1=p+sign*2*atr1h;
+    const rawTP2=p+sign*3*atr4h;
+
+    const minRoom=1.2*atr1h;
+    const buffer=.15*atr1h;
+
+    let target1=rawTP1;
+    let target2=rawTP2;
+
+    // Для LONG ограничиваем цели ближайшим сопротивлением.
+    if(sign>0&&levels.resistance){
+      const r=levels.resistance-buffer;
+
+      if(levels.resistance>p+minRoom&&r<target1){
+        target1=r;
+      }
+
+      if(levels.resistance>p+minRoom&&r<target2){
+        target2=r;
+      }
+    }
+
+    // Для SHORT ограничиваем цели ближайшей поддержкой.
+    if(sign<0&&levels.support){
+      const s=levels.support+buffer;
+
+      if(levels.support<p-minRoom&&s>target1){
+        target1=s;
+      }
+
+      if(levels.support<p-minRoom&&s>target2){
+        target2=s;
+      }
+    }
+
     $("price").textContent="$"+fmt(+ticker.lastPrice);
-    $("change").textContent=fmt(+ticker.priceChangePercent)+"% за 24 часа";
-    $("change").className=(+ticker.priceChangePercent>=0?"green":"red");
+    $("change").textContent=
+      fmt(+ticker.priceChangePercent)+"% за 24 часа";
+
+    $("change").className=
+      (+ticker.priceChangePercent>=0?"green":"red");
+
     $("signal").textContent=dir;
-    $("signal").className="value "+(sign>0?"green":sign<0?"red":"yellow");
-    $("confidence").textContent="Согласованность факторов: "+conf+" / 100";
-    $("score").textContent="Взвешенный score: "+score.toFixed(3)+" · доступно "+available.length+"/4 таймфреймов";
+    $("signal").className=
+      "value "+(sign>0?"green":sign<0?"red":"yellow");
+
+    $("confidence").textContent=
+      "Согласованность факторов: "+conf+" / 100";
+
+    $("score").textContent=
+      "Взвешенный score: "+score.toFixed(3)+
+      " · доступно "+available.length+"/4 таймфреймов";
 
     $("entry").textContent=sign?"$"+fmt(p):"—";
-    $("sl").textContent=sign?"$"+fmt(p-sign*1.5*a):"—";
-    $("tp1").textContent=sign?"$"+fmt(p+sign*2*a):"—";
-    $("tp2").textContent=sign?"$"+fmt(p+sign*3*a):"—";
+
+    $("sl").textContent=
+      sign?"$"+fmt(p-sign*1.5*atr1h):"—";
+
+    $("tp1").textContent=
+      sign?"$"+fmt(target1):"—";
+
+    $("tp2").textContent=
+      sign?"$"+fmt(target2):"—";
 
     $("rsi").textContent=d.rsi.toFixed(1);
     $("macd").textContent=fmt(d.macd);
@@ -318,22 +516,49 @@ async function loadAll(){
     $("taker").textContent=takerRatio.toFixed(3);
 
     $("timeframes").innerHTML=available.map(([tf,x])=>
-      '<div class="tf"><b>'+tf+'</b><span class="muted">'+(x.s>.15?"Бычий":x.s<-.15?"Медвежий":"Нейтральный")+'</span><b class="'+(x.s>.15?"green":x.s<-.15?"red":"yellow")+'">'+x.s.toFixed(2)+'</b></div>'
+      '<div class="tf"><b>'+tf+'</b><span class="muted">'+
+      (x.s>.15?"Бычий":x.s<-.15?"Медвежий":"Нейтральный")+
+      '</span><b class="'+
+      (x.s>.15?"green":x.s<-.15?"red":"yellow")+
+      '">'+x.s.toFixed(2)+'</b></div>'
     ).join("");
 
     const reasons=[];
+
     available.forEach(([tf,x])=>{
       reasons.push("<b>"+tf+"</b>: "+x.why.join("; "));
     });
-    reasons.push("<b>Деривативы</b>: Funding "+pct(funding)+", Long/Short "+ratio.toFixed(2)+", Taker "+takerRatio.toFixed(2));
-    reasons.push("<b>Ограничение</b>: социальные данные не входят в технический score и могут быть неполными.");
+
+    reasons.push(
+      "<b>Деривативы</b>: Funding "+pct(funding)+
+      ", Long/Short "+ratio.toFixed(2)+
+      ", Taker "+takerRatio.toFixed(2)
+    );
+
+    reasons.push(
+      "<b>Риск-уровни</b>: SL = 1.5 × ATR 1h; "+
+      "TP1 = 2 × ATR 1h; TP2 = 3 × ATR 4h. "+
+      "Цели ограничиваются ближайшим swing-уровнем 4h "+
+      "с буфером 0.15 × ATR 1h, если он находится между "+
+      "входом и расчётной целью."
+    );
+
+    reasons.push(
+      "<b>Ограничение</b>: swing-уровни — локальные экстремумы "+
+      "последних 80 свечей, а не гарантированные зоны. "+
+      "Социальные данные не входят в технический score."
+    );
+
     $("reasons").innerHTML=reasons.join("<br><br>");
-    $("updated").textContent="Обновлено: "+new Date().toLocaleTimeString();
+    $("updated").textContent=
+      "Обновлено: "+new Date().toLocaleTimeString();
+
   }catch(e){
     $("signal").textContent="НЕТ ДАННЫХ";
     $("signal").className="value yellow";
     $("updated").textContent="Ошибка: "+e.message;
   }
+
   social();
 }
 
